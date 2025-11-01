@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DPPH 抗自由基試紙分析 - RGB輸入</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Lucide Icons for Add/Delete buttons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- 載入 KaTeX CSS & JS for LaTeX rendering -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css" xintegrity="sha384-GvrOX6I2z8W69kZ+k9Q4jXh2D43t8aBf21J9e39D3F8771A37+A369F6F799A8F53B75F86D12E" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js" xintegrity="sha384-69x3Jb75r7R4p7s2W5bJ3F6E77R1wJ69jM9/b5/e+9W95t37d7a3P7F6F799A8F53B75F86D12E" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js" xintegrity="sha384-Fp6xL+A9C2tX+gJ6GvL9P+B43J+W6N6D39D37XF2/4+H5F462D42W95t37d7a3P7F6F799A8F53B75F86D12E" crossorigin="anonymous"></script>
+
+    <style>
+        /* 設定字體為 Inter，並為中文設計一個清晰的fallback */
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #f4f7f9;
+        }
+        .container {
+            max-width: 100%;
+            padding: 1rem;
+        }
+        .card {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+            border-radius: 0.75rem;
+            margin-bottom: 1.5rem;
+        }
+        /* 調整輸入欄位樣式 */
+        .input-row input {
+            padding: 0.375rem 0.25rem;
+            border: 1px solid #d1d5db;
+            border-radius: 0.375rem;
+            width: 100%;
+            text-align: center;
+            font-size: 0.8rem;
+        }
+        .input-row input[type="text"] {
+            text-align: left;
+            padding-left: 0.5rem;
+        }
+        .input-row label {
+            font-size: 0.75rem; /* text-xs */
+            font-weight: 500;
+        }
+        .result-table th, .result-table td {
+            padding: 0.6rem 0.3rem;
+            text-align: center;
+        }
+        .table-header {
+            background-color: #2563eb;
+            color: white;
+        }
+        /* KaTeX display mode padding for block formulas */
+        .katex-display {
+            overflow-x: auto;
+            padding: 0.5em 0;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#2563eb',
+                        secondary: '#10b981',
+                        background: '#f4f7f9',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4">
+    <div class="container w-full lg:w-4/5 xl:w-4/5">
+        <header class="text-center mb-6">
+            <h1 class="text-3xl font-bold text-primary mb-2">DPPH 自由基清除率分析儀 (RGB輸入版本)</h1>
+            <p class="text-gray-600">請編輯名稱、濃度及 **RGB** 定量值 (0-255)，然後點擊「執行分析」</p>
+        </header>
+
+        <!-- 公式查核 Card (新增) -->
+        <div id="formula-card" class="card bg-white">
+            <button id="formula-toggle-btn" class="w-full py-3 px-4 bg-gray-200 text-gray-700 font-semibold rounded-t-lg flex justify-between items-center hover:bg-gray-300 transition duration-150">
+                <span class="text-lg">計算公式 (RGB 轉換與 $\Delta E$ 查核)</span>
+                <i id="formula-icon" data-lucide="chevron-down" class="w-5 h-5 transition-transform duration-300"></i>
+            </button>
+            
+            <div id="formula-content" class="p-6 hidden text-left">
+                <!-- 公式內容將由 JS 填充並渲染 KaTeX -->
+            </div>
+        </div>
+
+
+        <!-- 輸入介面 Card -->
+        <div id="data-input-card" class="card bg-white p-6">
+            <h2 class="text-xl font-semibold mb-4 border-b pb-2 text-gray-800">1. 輸入實驗數據</h2>
+            
+            <!-- 表頭 (通用) - 6 欄位來容納刪除按鈕 -->
+            <div class="grid grid-cols-6 gap-2 mb-2 text-xs font-bold text-gray-600 text-center">
+                <div class="col-span-1 text-left px-1 whitespace-nowrap">名稱/備註</div>
+                <div class="col-span-1 whitespace-nowrap">濃度 (mg/mL)</div>
+                <div class="col-span-1">R</div>
+                <div class="col-span-1">G</div>
+                <div class="col-span-1">B</div>
+                <div class="col-span-1">操作</div>
+            </div>
+
+            <form id="analysis-form" class="space-y-2">
+                <!-- 由 JavaScript 渲染 Controls 和 Samples 區塊 -->
+            </form>
+            
+            <button id="run-analysis-btn" class="mt-6 w-full py-3 bg-secondary text-white font-bold rounded-lg hover:bg-green-600 transition duration-200 shadow-md">
+                執行分析
+            </button>
+        </div>
+
+        <!-- 結果顯示 Card -->
+        <div id="results-card" class="card bg-white p-6 mb-8">
+            <h2 class="text-xl font-semibold mb-4 border-b pb-2 text-gray-800 flex justify-between items-center">
+                <span>2. 分析結果</span>
+                <button id="download-csv-btn" class="px-3 py-1 bg-primary text-white text-sm rounded-md shadow hover:bg-blue-600 transition duration-150 flex items-center disabled:opacity-50" disabled>
+                    <i data-lucide="download" class="w-4 h-4 mr-1"></i> 下載 CSV
+                </button>
+            </h2>
+
+            <!-- 輔助資訊 -->
+            <div class="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-700 space-y-1 mb-4">
+                <p><strong><span class="font-bold">DPPH (紫色組) 轉換後 L*a*b*：</span></strong> <span id="dpph-control-display">--</span></p>
+                <p><strong><span class="font-bold">空白試紙組平均 ΔE：</span></strong> <span id="blank-avg-de-display">--</span> <span class="text-xs">(校正基準 $\Delta E_{Blank, avg}$ )</span></p>
+                <p><strong><span class="font-bold">維生素C校正 $\Delta E$ (100% 基準)：</span></strong> <span id="vitc-cal-de-display">--</span></p>
+            </div>
+
+
+            <div class="overflow-x-auto">
+                <table id="results-table" class="result-table min-w-full divide-y divide-gray-200 border border-gray-200 rounded-lg">
+                    <thead>
+                        <tr class="table-header text-sm">
+                            <th class="rounded-tl-lg whitespace-nowrap">組別名稱</th>
+                            <th class="whitespace-nowrap">濃度 (mg/mL)</th>
+                            <th>R</th>
+                            <th>G</th>
+                            <th>B</th>
+                            <th>ΔE (vs DPPH)</th>
+                            <th>校正 ΔE ($\Delta E / \Delta E_{Blank, avg}$)</th>
+                            <th class="rounded-tr-lg whitespace-nowrap">清除率 (%)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="analysis-output" class="divide-y divide-gray-100 text-sm">
+                        <tr><td colspan="8" class="py-4 text-gray-500">請先輸入數據並點擊「執行分析」</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <footer class="mt-8 text-center text-sm text-gray-500">
+            <p>分析方法基於 RGB 轉 CIE L*a*b* 轉換與標準色差計算。</p>
+        </footer>
+
+    </div>
+
+    <script type="module">
+        // 追蹤樣品 ID 的計數器，用於新增動態樣品行
+        let sampleIdCounter = 0; 
+        
+        // CSV 數據的全局存儲
+        let analysisData = []; 
+
+        // --- CIE L*a*b* 轉換所需的參考值 (D65 白點) ---
+        const REF_X = 95.047;
+        const REF_Y = 100.000;
+        const REF_Z = 108.883;
+
+        // --- sRGB to XYZ Conversion ---
+        function sRGBtoXYZ(R, G, B) {
+            let r = R / 255;
+            let g = G / 255;
+            let b = B / 255;
+
+            // Apply sRGB companding curve (gamma correction)
+            r = (r > 0.04045) ? Math.pow((r + 0.055) / 1.055, 2.4) : r / 12.92;
+            g = (g > 0.04045) ? Math.pow((g + 0.055) / 1.055, 2.4) : g / 12.92;
+            b = (b > 0.04045) ? Math.pow((b + 0.055) / 1.055, 2.4) : b / 12.92;
+
+            // Linearized RGB to XYZ (D65 white point)
+            const X = r * 0.4124564 + g * 0.3575761 + b * 0.1804375;
+            const Y = r * 0.2126729 + g * 0.7151522 + b * 0.0721750;
+            const Z = r * 0.0193339 + g * 0.1191920 + b * 0.9503041;
+
+            return { X: X * 100, Y: Y * 100, Z: Z * 100 }; // Scale to 0-100 for L*a*b* input
+        }
+
+        // --- XYZ to L*a*b* Conversion ---
+        function XYZtoLAB(X, Y, Z) {
+            let x = X / REF_X;
+            let y = Y / REF_Y;
+            let z = Z / REF_Z;
+
+            // f(t) transformation function
+            const f = (t) => (t > Math.pow(6 / 29, 3)) ? Math.pow(t, 1 / 3) : (1 / 3) * Math.pow(29 / 6, 2) * t + (4 / 29);
+
+            const fX = f(x);
+            const fY = f(y);
+            const fZ = f(z);
+
+            const L = (116 * fY) - 16;
+            const a = 500 * (fX - fY);
+            const b = 200 * (fY - fZ);
+
+            return { L: L, a: a, b: b };
+        }
+
+        // --- Combined RGB to L*a*b* Conversion ---
+        function RGBtoLAB(R, G, B) {
+            const { X, Y, Z } = sRGBtoXYZ(R, G, B);
+            return XYZtoLAB(X, Y, Z);
+        }
+        
+        // --- 計算公式內容 (使用 Markdown + LaTeX) ---
+        const FORMULA_MARKUP = `
+            <h3 class="text-lg font-bold mb-3 text-gray-800">1. 步驟零：RGB to CIE L*a*b* 轉換</h3>
+            <p class="mb-2 text-sm text-gray-600">色差 ($\Delta E$) 必須在 CIE $L^*a^*b^*$ 均勻色彩空間中計算，因此輸入的 RGB 值 (0-255) 須進行標準轉換：</p>
+
+            <h4 class="font-semibold mt-3 mb-1 text-base">A. sRGB 轉 XYZ (D65 標準光源)</h4>
+            <p class="text-xs text-gray-700">此步驟包含對 R, G, B 的 Gamma 校正 (非線性轉線性) 與矩陣轉換，將 (R, G, B) 轉換為三刺激值 (X, Y, Z)。</p>
+
+            <h4 class="font-semibold mt-3 mb-1 text-base">B. XYZ 轉 L*a*b* (1976)</h4>
+            <p class="text-xs text-gray-700">使用標準 D65 白點 $X_n=95.047, Y_n=100.000, Z_n=108.883$ 作為參考，計算 $L^*, a^*, b^*$：</p>
+            $$ L^* = 116 f(Y/Y_n) - 16 \\ a^* = 500 [f(X/X_n) - f(Y/Y_n)] \\ b^* = 200 [f(Y/Y_n) - f(Z/Z_n)] $$
+            <p class="text-xs text-gray-500 mt-1">其中 $f(t)$ 是一個分段函數，用以處理線性化的 XYZ 值。</p>
+
+            <h3 class="text-lg font-bold mb-3 text-gray-800 border-t pt-3">2. 步驟一：CIE L*a*b* 色差計算 (\\(\\Delta E_{ab}^*\\))</h3>
+            <p class="mb-2 text-sm text-gray-600">使用轉換後的 $L^*a^*b^*$ 值，計算樣品與 DPPH 紫色對照組 (參考點) 的色差：</p>
+
+            <h4 class="font-semibold mt-3 mb-1 text-base">A. 公式 (Delta E 1976)</h4>
+            <div class="mb-4 text-sm text-gray-700">
+                <p class="mb-1">參考點 (DPPH Control)： \\((L_0^*, a_0^*, b_0^*)\\)</p>
+                <p class="mb-1">樣品或對照組 \\(s\\)： \\((L_s^*, a_s^*, b_s^*)\\)</p>
+                $$ \\Delta E_{s} = \\sqrt{(L_s^* - L_0^*)^2 + (a_s^* - a_0^*)^2 + (b_s^* - b_0^*)^2} $$
+            </div>
+
+            <h3 class="text-lg font-bold mb-3 text-gray-800 border-t pt-3">3. 步驟二：空白試紙組平均 \\(\\Delta E\\) 校正</h3>
+            <p class="mb-2 text-sm text-gray-600">使用空白試紙組的平均 \\(\\Delta E\\) 作為背景校正的基準 (\\(\\Delta E_{Blank, avg}\\))。</p>
+
+            <h4 class="font-semibold mt-3 mb-1 text-base">A. 空白組平均色差</h4>
+            $$ \\Delta E_{Blank, avg} = \\frac{1}{N_{Blank}} \\sum_{i=1}^{N_{Blank}} \\Delta E_{Blank, i} $$
+
+            <h4 class="font-semibold mt-3 mb-1 text-base">B. 校正後 \\(\\Delta E\\) (Calibrated \\(\\Delta E\\))</h4>
+            $$ \\Delta E_{Cal, s} = \\frac{\\Delta E_{s}}{\\Delta E_{Blank, avg}} $$
+            
+            <h3 class="text-lg font-bold mb-3 text-gray-800 border-t pt-3">4. 步驟三：自由基清除率 (\\(\\text{SR}(\\%)\\)) 計算</h3>
+
+            <h4 class="font-semibold mt-3 mb-1 text-base">A. 清除率公式 (Scavenging Rate, SR)</h4>
+            $$ \\text{SR}(\\%) = \\frac{\\Delta E_{Cal, s}}{\\Delta E_{Cal, VitC}} \\times 100 $$
+        `;
+
+        // 原始數據作為預設值 (已轉換為 RGB)
+        const DEFAULT_DATA = {
+            // 典型 DPPH 紫色 (反應前)
+            DPPH_CONTROL: { id: "dpph", label: "DPPH紫色組 (0% 清除率)", R: 85, G: 0, B: 100, concentration: '溶劑' },
+            // 典型空白試紙/紙卡顏色
+            BLANK_CONTROLS: [
+                { id: "blank1", label: "空白試紙組 (前端)", R: 250, G: 250, B: 240, concentration: 'N/A' },
+                { id: "blank2", label: "空白試紙組 (後端)", R: 250, G: 250, B: 240, concentration: 'N/A' },
+            ],
+            // 典型維生素C完全清除後 (近乎無色/淺黃)
+            VITC_CONTROL: { id: "vitc", label: "維生素C對照組 (100% 基準)", R: 240, G: 240, B: 230, concentration: 0.1 },
+            // 模擬樣品組 (R, G, B 值應在紫色與淺色之間)
+            SAMPLES: [
+                { id: "sample1", label: "樣品A", concentration: 0.005, R: 180, G: 10, B: 120 },
+                { id: "sample2", label: "樣品A", concentration: 0.01, R: 200, G: 50, B: 130 },
+                { id: "sample3", label: "樣品A", concentration: 0.02, R: 220, G: 100, B: 140 },
+                { id: "sample4", label: "樣品A", concentration: 0.05, R: 230, G: 150, B: 160 },
+                { id: "sample5", label: "樣品A", concentration: 0.1, R: 240, G: 200, B: 200 },
+            ]
+        };
+
+        /**
+         * 執行 CIE L*a*b* 1976 (ΔEab*) 色差計算。
+         */
+        function calculateDeltaE(L1, a1, b1, L2, a2, b2) {
+            const dL = L1 - L2;
+            const da = a1 - a2;
+            const db = b1 - b2;
+            return Math.sqrt(dL * dL + da * da + db * db);
+        }
+
+        /**
+         * 創建單一輸入欄位組 (適用於所有組別)。
+         */
+        function createInputField(id, initialLabel, initialR, initialG, initialB, initialConcentration, isConcentrationEditable, showDeleteButton = false) {
+            const concentrationValue = typeof initialConcentration === 'number' ? initialConcentration.toFixed(3) : initialConcentration;
+
+            // 處理濃度輸入欄位屬性
+            const concentrationInputType = isConcentrationEditable ? "number" : "text";
+            const concentrationStep = isConcentrationEditable ? "0.001" : "";
+            const concentrationDisabled = isConcentrationEditable ? "" : "disabled class='bg-gray-100 cursor-not-allowed'";
+
+            const wrapperDiv = document.createElement('div');
+            wrapperDiv.id = id;
+            wrapperDiv.className = 'grid grid-cols-6 gap-2 input-row items-center py-1 border-b border-gray-100';
+
+            const deleteButtonHtml = showDeleteButton ? 
+                `<button type="button" onclick="deleteSampleRow('${id}')" class="text-red-500 hover:text-red-700 p-1 rounded-full bg-red-100/50 transition duration-150">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>` : 
+                '<span></span>'; // 佔位符以保持對齊
+
+            wrapperDiv.innerHTML = `
+                <div class="col-span-1"><input type="text" data-type="label" value="${initialLabel}" required></div>
+                <div class="col-span-1"><input type="${concentrationInputType}" step="${concentrationStep}" data-type="conc" value="${concentrationValue}" ${concentrationDisabled} required></div>
+                <div class="col-span-1"><input type="number" min="0" max="255" data-type="R" value="${initialR}" required></div>
+                <div class="col-span-1"><input type="number" min="0" max="255" data-type="G" value="${initialG}" required></div>
+                <div class="col-span-1"><input type="number" min="0" max="255" data-type="B" value="${initialB}" required></div>
+                <div class="col-span-1 flex justify-center">${deleteButtonHtml}</div>
+            `;
+            
+            return wrapperDiv;
+        }
+
+        /**
+         * 動態新增一個樣品輸入行。
+         */
+        function addSampleRow() {
+            sampleIdCounter++;
+            const newId = `dynamicSample${sampleIdCounter}`;
+            const container = document.getElementById('sample-inputs');
+            
+            const newRow = createInputField(
+                newId, 
+                `樣品新 ${sampleIdCounter}`, 
+                200, 100, 150, // 預設中間 RGB 值
+                0.01, 
+                true, // 濃度可編輯
+                true // 顯示刪除按鈕
+            );
+            container.appendChild(newRow);
+
+            // 確保 Lucide 圖標被渲染
+            lucide.createIcons();
+        }
+
+        /**
+         * 刪除指定的樣品行並重新執行分析。
+         */
+        window.deleteSampleRow = function(id) {
+            const rowToRemove = document.getElementById(id);
+            if (rowToRemove) {
+                rowToRemove.remove();
+                // 刪除後自動執行分析
+                runAnalysis();
+            }
+        }
+
+
+        /**
+         * 根據預設數據設置輸入表單，並區分對照組與樣品組。
+         */
+        function setupInputForm() {
+            const form = document.getElementById('analysis-form');
+            form.innerHTML = `
+                <h3 class="text-base font-semibold text-indigo-700 pt-1 pb-1 border-b border-indigo-300">對照組 (Controls)</h3>
+                <div id="control-inputs" class="space-y-2 mb-4"></div>
+
+                <h3 class="text-base font-semibold text-secondary pt-3 pb-1 border-b border-green-300 flex justify-between items-center">
+                    <span>樣品組 (Samples)</span>
+                    <button type="button" id="add-sample-btn" class="text-white bg-secondary px-3 py-1 text-sm rounded-md shadow hover:bg-green-600 transition duration-150 flex items-center">
+                        <i data-lucide="plus" class="w-4 h-4 mr-1"></i> 新增樣品
+                    </button>
+                </h3>
+                <div id="sample-inputs" class="space-y-2"></div>
+            `;
+            
+            const controlInputsDiv = document.getElementById('control-inputs');
+            const sampleInputsDiv = document.getElementById('sample-inputs');
+
+            // 渲染對照組
+            const appendControlInput = (data, isEditable, showDelete) => {
+                controlInputsDiv.appendChild(createInputField(
+                    data.id, data.label, data.R, data.G, data.B, data.concentration, isEditable, showDelete
+                ));
+            };
+
+            appendControlInput(DEFAULT_DATA.DPPH_CONTROL, false, false);
+            appendControlInput(DEFAULT_DATA.VITC_CONTROL, true, false);
+            DEFAULT_DATA.BLANK_CONTROLS.forEach(item => appendControlInput(item, false, false));
+
+            // 渲染樣品組 (可刪除)
+            DEFAULT_DATA.SAMPLES.forEach(item => {
+                // 初始化計數器
+                if (item.id.startsWith('sample')) {
+                    const num = parseInt(item.id.replace('sample', ''));
+                    if (!isNaN(num) && num > sampleIdCounter) {
+                         sampleIdCounter = num;
+                    }
+                }
+
+                sampleInputsDiv.appendChild(createInputField(
+                    item.id, item.label, item.R, item.G, item.B, item.concentration, true, true
+                ));
+            });
+
+            // 綁定新增按鈕事件
+            document.getElementById('add-sample-btn').addEventListener('click', addSampleRow);
+            
+            // 確保所有 Lucide 圖標被渲染
+            lucide.createIcons();
+        }
+
+        /**
+         * 從輸入表單讀取指定行的所有數據。
+         * @param {HTMLElement} rowElement - 單一輸入行的 Div 元素。
+         * @returns {object} 包含 label, conc, R, G, B 的物件。
+         */
+        function readRowData(rowElement) {
+            const inputs = rowElement.querySelectorAll('input');
+            const data = { id: rowElement.id };
+
+            inputs.forEach(input => {
+                const type = input.getAttribute('data-type');
+                const value = input.value;
+                
+                if (type === 'label') {
+                    data.label = value;
+                } else if (type === 'conc') {
+                    // 檢查是否為數字
+                    if (input.disabled || value === 'N/A' || value === '溶劑') {
+                        data.concentration = value;
+                    } else {
+                        data.concentration = parseFloat(value);
+                    }
+                } else if (['R', 'G', 'B'].includes(type)) {
+                    data[type] = parseInt(value);
+                }
+            });
+            return data;
+        }
+
+        /**
+         * 從輸入表單讀取所有數據。
+         */
+        function readInputData() {
+            const data = {
+                DPPH_CONTROL: null,
+                VITC_CONTROL: null,
+                BLANK_CONTROLS: [],
+                SAMPLES: [],
+            };
+
+            // 讀取對照組
+            const controlInputs = document.getElementById('control-inputs').children;
+            Array.from(controlInputs).forEach(row => {
+                const rowData = readRowData(row);
+                if (rowData.id.startsWith('dpph')) data.DPPH_CONTROL = rowData;
+                else if (rowData.id.startsWith('vitc')) data.VITC_CONTROL = rowData;
+                else if (rowData.id.startsWith('blank')) data.BLANK_CONTROLS.push(rowData);
+            });
+
+            // 讀取樣品組 (動態)
+            const sampleInputs = document.getElementById('sample-inputs').children;
+            Array.from(sampleInputs).forEach(row => {
+                data.SAMPLES.push(readRowData(row));
+            });
+
+            // 簡單驗證 (只檢查 R, G, B 的數值有效性)
+            const requiredValues = [data.DPPH_CONTROL, data.VITC_CONTROL, ...data.BLANK_CONTROLS, ...data.SAMPLES]
+                .flatMap(item => [item.R, item.G, item.B])
+                .filter(v => typeof v === 'number');
+
+            if (requiredValues.some(v => isNaN(v) || v < 0 || v > 255)) {
+                console.error("數據輸入不完整或無效。");
+                alertModal("錯誤", "請確保所有 R, G, B 數值都已填入，且在 0 到 255 之間。", "text-red-600");
+                return null;
+            }
+
+            return data;
+        }
+
+        /**
+         * 執行主要的數據分析和計算。
+         */
+        function runAnalysis() {
+            const inputData = readInputData();
+            if (!inputData) return;
+            
+            // 1. 轉換 DPPH Control 的 RGB 為 L*a*b* (作為參考點 L0, a0, b0)
+            const dpphLAB = RGBtoLAB(inputData.DPPH_CONTROL.R, inputData.DPPH_CONTROL.G, inputData.DPPH_CONTROL.B);
+            const L0 = dpphLAB.L;
+            const a0 = dpphLAB.a;
+            const b0 = dpphLAB.b;
+            
+            const dpphRef = {
+                ...inputData.DPPH_CONTROL,
+                L: L0, a: a0, b: b0
+            };
+
+            // 輔助函式：計算單個 item 的 L*a*b* 和 ΔE
+            const calculateItemLABAndDeltaE = (item) => {
+                const lab = RGBtoLAB(item.R, item.G, item.B);
+                return {
+                    ...item,
+                    L: lab.L,
+                    a: lab.a,
+                    b: lab.b,
+                    deltaE: calculateDeltaE(lab.L, lab.a, lab.b, L0, a0, b0)
+                };
+            };
+
+            // 2. 計算 Blank Control 和 Vit C 的 ΔE
+            const blankResults = inputData.BLANK_CONTROLS.map(calculateItemLABAndDeltaE);
+            const vitcResult = calculateItemLABAndDeltaE(inputData.VITC_CONTROL);
+            const sampleResultsWithLAB = inputData.SAMPLES.map(calculateItemLABAndDeltaE);
+            
+            // 3. 計算空白試紙組的平均 ΔE 作為校正基準
+            const blankAvgDeltaE = blankResults.reduce((sum, item) => sum + item.deltaE, 0) / blankResults.length;
+            
+            if (blankAvgDeltaE === 0) {
+                 alertModal("警告", "空白試紙組平均 ΔE 為零。請檢查空白組數據，清除率將無法計算。", "text-orange-600");
+            }
+
+            // 4. 計算所有組別的校正 ΔE (Calibrated ΔE)
+            const vitcCalDeltaE = blankAvgDeltaE === 0 ? NaN : vitcResult.deltaE / blankAvgDeltaE;
+            
+            const finalSampleResults = sampleResultsWithLAB.map(item => ({
+                ...item,
+                calDeltaE: blankAvgDeltaE === 0 ? NaN : item.deltaE / blankAvgDeltaE
+            }));
+
+            // 5. 計算各組 DPPH 清除率 (%)
+            
+            const finalResults = finalSampleResults.map(item => {
+                let scavengingRate = NaN;
+                if (!isNaN(vitcCalDeltaE) && vitcCalDeltaE !== 0) {
+                    // 清除率 (%) = (校正 ΔE_Sample / 校正 ΔE_VitC) * 100
+                    scavengingRate = (item.calDeltaE / vitcCalDeltaE) * 100;
+                }
+                
+                return {
+                    ...item,
+                    scavengingRate: scavengingRate
+                };
+            });
+
+            // 6. 渲染結果
+            renderResults(dpphRef, blankResults, vitcResult, blankAvgDeltaE, vitcCalDeltaE, finalResults);
+        }
+
+        /**
+         * 將計算結果渲染到 HTML 表格中，並準備 CSV 數據。
+         */
+        function renderResults(dpphRef, blankResults, vitcResult, blankAvgDeltaE, vitcCalDeltaE, finalResults) {
+            const outputTableBody = document.getElementById('analysis-output');
+            outputTableBody.innerHTML = '';
+            
+            // 輔助函式：創建表格行
+            const createRow = (item, isControl = false, isVitC = false, isBlank = false) => {
+                const rowClass = isControl && !isVitC ? 'bg-indigo-50 font-bold text-indigo-700' : 
+                                 isVitC ? 'bg-green-50 font-bold text-green-700' : 
+                                 isBlank ? 'bg-gray-50 text-gray-500' : 
+                                 'hover:bg-blue-50';
+
+                let concentrationDisplay = typeof item.concentration === 'number' ? `${item.concentration.toFixed(3)}` : item.concentration;
+
+                let deltaEDisplay = item.deltaE !== undefined && !isNaN(item.deltaE) ? item.deltaE.toFixed(3) : 'N/A';
+                let calDeltaEDisplay = item.calDeltaE !== undefined && !isNaN(item.calDeltaE) ? item.calDeltaE.toFixed(3) : 'N/A';
+                let scavengingRateDisplay = item.scavengingRate !== undefined && !isNaN(item.scavengingRate) ? `${item.scavengingRate.toFixed(2)}` : 'N/A';
+                
+                // DPPH Control 行
+                if (isControl && !isVitC) {
+                    deltaEDisplay = '0.000 (參考點)';
+                    calDeltaEDisplay = 'N/A';
+                    scavengingRateDisplay = '0.00';
+                    concentrationDisplay = '溶劑';
+                }
+                
+                // Vit C 行
+                if (isVitC) {
+                    scavengingRateDisplay = '100.00 (基準)';
+                }
+                
+                // RGB values
+                const R = item.R;
+                const G = item.G;
+                const B = item.B;
+
+                const row = document.createElement('tr');
+                row.className = rowClass;
+                row.innerHTML = `
+                    <td class="whitespace-nowrap text-left px-1 font-medium">${item.label}</td>
+                    <td class="whitespace-nowrap">${concentrationDisplay}</td>
+                    <td>${R}</td>
+                    <td>${G}</td>
+                    <td>${B}</td>
+                    <td>${deltaEDisplay}</td>
+                    <td>${calDeltaEDisplay}</td>
+                    <td>${scavengingRateDisplay}</td>
+                `;
+                return row;
+            };
+            
+            // 插入對照組結果
+            const controlHeaderRow = document.createElement('tr');
+            controlHeaderRow.className = 'bg-indigo-100/50 border-t-2 border-indigo-500';
+            controlHeaderRow.innerHTML = `<td colspan="8" class="font-bold text-indigo-700 py-2">--- 對照組結果 ---</td>`;
+            outputTableBody.appendChild(controlHeaderRow);
+
+            outputTableBody.appendChild(createRow(dpphRef, true, false, false));
+            blankResults.forEach(item => {
+                const blankCalResult = { ...item, calDeltaE: blankAvgDeltaE === 0 ? NaN : item.deltaE / blankAvgDeltaE };
+                outputTableBody.appendChild(createRow(blankCalResult, false, false, true));
+            });
+            outputTableBody.appendChild(createRow({ ...vitcResult, calDeltaE: vitcCalDeltaE }, false, true, false));
+
+
+            // 插入 樣品組標題 (樣品組數據開始前)
+            const sampleHeaderRow = document.createElement('tr');
+            sampleHeaderRow.className = 'bg-green-100/50 border-t-2 border-green-500';
+            sampleHeaderRow.innerHTML = `<td colspan="8" class="font-bold text-secondary py-2">--- 樣品組結果 ---</td>`;
+            outputTableBody.appendChild(sampleHeaderRow);
+
+            // 插入 樣品結果
+            if (finalResults.length === 0) {
+                 const emptyRow = document.createElement('tr');
+                 emptyRow.innerHTML = `<td colspan="8" class="py-4 text-gray-500 italic">無樣品數據可供分析</td>`;
+                 outputTableBody.appendChild(emptyRow);
+            } else {
+                finalResults.forEach(item => {
+                    outputTableBody.appendChild(createRow(item));
+                });
+            }
+            
+            // 7. 渲染輔助資訊 (顯示轉換後的 L*a*b*)
+            document.getElementById('dpph-control-display').textContent = 
+                `L*=${dpphRef.L.toFixed(2)}, a*=${dpphRef.a.toFixed(2)}, b*=${dpphRef.b.toFixed(2)}`;
+            document.getElementById('blank-avg-de-display').textContent = blankAvgDeltaE.toFixed(3);
+            document.getElementById('vitc-cal-de-display').textContent = isNaN(vitcCalDeltaE) ? '無法計算 (ΔE Blank=0)' : vitcCalDeltaE.toFixed(3);
+            
+            // 8. 準備 CSV 下載數據並啟用按鈕
+            analysisData = []; // Reset data array
+
+            // Helper to format item for CSV (includes special labels)
+            const formatItemForCSV = (item, type, blankAvgDeltaE, dpphRef) => {
+                let concentrationDisplay = typeof item.concentration === 'number' ? item.concentration.toFixed(3) : item.concentration;
+                let deltaEDisplay = item.deltaE !== undefined && !isNaN(item.deltaE) ? item.deltaE.toFixed(3) : (type === 'DPPH_CONTROL' ? '0.000' : 'N/A');
+                
+                let calDeltaE = item.calDeltaE;
+                if (type === 'BLANK_CONTROL') {
+                    calDeltaE = blankAvgDeltaE === 0 ? NaN : item.deltaE / blankAvgDeltaE;
+                }
+                let calDeltaEDisplay = !isNaN(calDeltaE) ? calDeltaE.toFixed(3) : 'N/A';
+
+                let scavengingRateDisplay = item.scavengingRate !== undefined && !isNaN(item.scavengingRate) ? item.scavengingRate.toFixed(2) : (type === 'DPPH_CONTROL' ? '0.00' : (type === 'VITC_CONTROL' ? '100.00' : 'N/A'));
+                
+                if (type === 'DPPH_CONTROL') concentrationDisplay = '溶劑';
+                
+                // Add L*a*b* values to CSV data for traceability
+                const lab = RGBtoLAB(item.R, item.G, item.B);
+
+                return {
+                    '組別類型': type === 'DPPH_CONTROL' ? 'DPPH Control (0%)' : (type === 'VITC_CONTROL' ? 'VitC Control (100%基準)' : (type === 'BLANK_CONTROL' ? 'Blank Control' : 'Sample')),
+                    '組別名稱': item.label,
+                    '濃度 (mg/mL)': concentrationDisplay,
+                    'R': item.R,
+                    'G': item.G,
+                    'B': item.B,
+                    'L* (轉換值)': lab.L.toFixed(2),
+                    'a* (轉換值)': lab.a.toFixed(2),
+                    'b* (轉換值)': lab.b.toFixed(2),
+                    'ΔE (vs DPPH)': deltaEDisplay,
+                    '校正 ΔE (ΔE / ΔE_Blank)': calDeltaEDisplay,
+                    '清除率 (%)': scavengingRateDisplay
+                };
+            };
+            
+            // Populate CSV data
+            analysisData.push(formatItemForCSV(dpphRef, 'DPPH_CONTROL', blankAvgDeltaE, dpphRef));
+            blankResults.forEach(item => analysisData.push(formatItemForCSV(item, 'BLANK_CONTROL', blankAvgDeltaE, dpphRef)));
+            analysisData.push(formatItemForCSV({ ...vitcResult, calDeltaE: vitcCalDeltaE, scavengingRate: 100 }, 'VITC_CONTROL', blankAvgDeltaE, dpphRef));
+            finalResults.forEach(item => analysisData.push(formatItemForCSV(item, 'SAMPLE', blankAvgDeltaE, dpphRef)));
+
+
+            // Enable button
+            document.getElementById('download-csv-btn').disabled = false;
+        }
+
+        /**
+         * 下載 CSV 檔案。
+         */
+        function downloadCSV() {
+            if (analysisData.length === 0) {
+                alertModal("錯誤", "沒有可供下載的分析結果數據。請先執行分析。", "text-red-600");
+                return;
+            }
+
+            // 1. 取得標頭
+            const headers = Object.keys(analysisData[0]);
+            
+            // 2. 格式化 CSV 內容
+            let csv = headers.join(',') + '\n';
+            analysisData.forEach(row => {
+                const values = headers.map(header => {
+                    let value = row[header];
+                    // 處理數值 NaN 的情況
+                    if (value === 'N/A') value = '';
+                    
+                    // 確保數值是字符串，並處理 CSV 引號
+                    const processedValue = (typeof value === 'string' && value.includes(',')) ? `"${value}"` : value;
+                    return processedValue;
+                });
+                csv += values.join(',') + '\n';
+            });
+
+            // 3. 觸發下載
+            // 加入 BOM (\uFEFF) 以確保中文在 Excel 等軟體中正確顯示
+            const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }); 
+            const link = document.createElement('a');
+            
+            // 產生檔案名稱
+            const now = new Date();
+            const filename = `DPPH_RGB_Analysis_Report_${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}.csv`;
+
+            if (link.download !== undefined) { 
+                const url = URL.createObjectURL(blob);
+                link.setAttribute('href', url);
+                link.setAttribute('download', filename);
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+            } else {
+                alertModal("錯誤", "您的瀏覽器不支援自動下載 CSV 文件，請手動複製結果。", "text-red-600");
+            }
+        }
+
+
+        // --- 公式顯示與隱藏邏輯 ---
+        function setupFormulaToggle() {
+            const formulaContent = document.getElementById('formula-content');
+            const toggleButton = document.getElementById('formula-toggle-btn');
+            const icon = document.getElementById('formula-icon');
+
+            // 1. 填充內容並渲染 KaTeX
+            formulaContent.innerHTML = FORMULA_MARKUP;
+            renderMathInElement(formulaContent, {
+                delimiters: [
+                    {left: "$$", right: "$$", display: true},
+                    {left: "\\[", right: "\\]", display: true},
+                    {left: "$", right: "$", display: false},
+                    {left: "\\(", right: "\\)", display: false}
+                ],
+                throwOnError : false
+            });
+
+            // 2. 綁定開關事件
+            toggleButton.addEventListener('click', () => {
+                const isHidden = formulaContent.classList.contains('hidden');
+                
+                if (isHidden) {
+                    formulaContent.classList.remove('hidden');
+                    icon.classList.add('rotate-180');
+                    toggleButton.classList.remove('rounded-b-lg');
+                } else {
+                    formulaContent.classList.add('hidden');
+                    icon.classList.remove('rotate-180');
+                    toggleButton.classList.add('rounded-b-lg');
+                }
+            });
+            
+            // 初始狀態確保按鈕顯示為圓角
+            toggleButton.classList.add('rounded-b-lg');
+        }
+
+
+        // --- 彈出視窗模組 (取代 alert) ---
+        function alertModal(title, message, titleColorClass) {
+            let modal = document.getElementById('custom-modal');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'custom-modal';
+                modal.className = 'fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center z-50 transition-opacity duration-300 opacity-0 pointer-events-none';
+                modal.innerHTML = `
+                    <div class="bg-white p-6 rounded-lg shadow-2xl w-full max-w-sm m-4 transform scale-90 transition-transform duration-300">
+                        <h3 id="modal-title" class="text-lg font-bold mb-4 ${titleColorClass}"></h3>
+                        <p id="modal-message" class="text-sm text-gray-700 mb-6"></p>
+                        <button id="modal-close-btn" class="w-full py-2 px-4 bg-primary text-white font-semibold rounded-md hover:bg-blue-600 transition duration-150">確定</button>
+                    </div>
+                `;
+                document.body.appendChild(modal);
+                document.getElementById('modal-close-btn').onclick = () => hideModal(modal);
+                modal.onclick = (e) => { if (e.target === modal) hideModal(modal); };
+            }
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-title').className = `text-lg font-bold mb-4 ${titleColorClass}`;
+            document.getElementById('modal-message').textContent = message;
+            showModal(modal);
+        }
+
+        function showModal(modal) {
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            modal.querySelector('div').classList.remove('scale-90');
+        }
+
+        function hideModal(modal) {
+            modal.classList.add('opacity-0', 'pointer-events-none');
+            modal.querySelector('div').classList.add('scale-90');
+        }
+
+        // 啟動應用
+        window.onload = function() {
+            // 1. 設置公式顯示與渲染
+            setupFormulaToggle();
+            // 2. 設置輸入表單的預設值
+            setupInputForm();
+            // 3. 設置按鈕事件監聽器
+            document.getElementById('run-analysis-btn').addEventListener('click', runAnalysis);
+            document.getElementById('download-csv-btn').addEventListener('click', downloadCSV); // 新增下載按鈕監聽
+            // 4. 初始載入時執行一次分析
+            runAnalysis();
+        };
+
+    </script>
+</body>
+</html>
